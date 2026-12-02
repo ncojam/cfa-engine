@@ -123,6 +123,8 @@ done
 "$TMX2INCL" b "$SPR_IMAGES"/mss-01.bmp gr_spr16
 "$TMX2INCL" bct ../images/mts-downhill.bmp ../resources/map-downhill-bg.tmx gr_downhill
 "$TMX2INCL" bct ../images/mts-downhill.bmp ../resources/map-downhill.tmx gr_downhill
+"$TMX2INCL" bct ../images/mts-forest.bmp ../resources/map-forest-bg.tmx gr_woods
+"$TMX2INCL" bct ../images/mts-forest.bmp ../resources/map-forest.tmx gr_woods
 "$TMX2INCL" b ../images/ui.bmp ui_thingie
 "$TMX2INCL" b "$SPR_IMAGES"/mss-projectiles.bmp gfx_projectiles
 "$TMX2INCL" b "$SPR_IMAGES"/chr_contacts.bmp chr_contacts

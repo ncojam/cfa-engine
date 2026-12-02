@@ -21,3 +21,4 @@ sounds/convert/
 resources/*.png
 resources/*.psd
 __pycache__/
+resources/tilepack_out/
