@@ -2,12 +2,13 @@
 // Пара = два состояния одного места (a - игрок слева/сверху, b - справа/снизу).
 // Состояние: куда (тайл VRAM), откуда (тайл СЖАТОГО тайлсета), сколько. Всё в тайлах;
 // в supertiles.cpp «куда/откуда» записаны ×2 - сервер переводит туда и обратно.
-// Тайлсет рисуется уже сжатым, как его собирает tmx2incl (без повторов и отражений):
-// именно в этой нумерации считает setSuperTile. Первые vramTiles тайлов лежат в VRAM.
+// setSuperTile считает в сжатой нумерации. Первые vramTiles тайлов лежат в VRAM.
+// В полном виде повторы и отражения видны на исходных местах и помечены крестиком.
 
 const TL = {
   state: null, pairs: [], orig: [], sel: 0, side: 'a', mode: 'from',
   bmp: null, tmx: null, view: 'sel', zoom: store.get('tl.zoom', 2), perRow: store.get('tl.perRow', 32),
+  showRemoved: store.get('tl.showRemoved', false),
   mapZoom: store.get('tl.mapZoom', 1), mark: store.get('tl.mark', true), filter: '',
   sets: {}, maps: {}, drag: null, busy: false,
   areas: {}, areasOrig: '{}', areaDraw: null, dim: store.get('tl.dim', true),
@@ -75,7 +76,9 @@ async function tlTileset(bmp) {
     const pal = new Uint32Array(256);
     j.pal.forEach(([r, g, b], k) => { pal[k] = 0xFF000000 | (b << 16) | (g << 8) | r; });
     j.raw = raw; j.pal32 = pal;
-    // сжатый тайлсет одной картинкой: perRow тайлов в ряд
+    // У каждого сжатого тайла сохраняется первое вхождение в BMP.
+    j.optToRaw = [];
+    j.rawToOpt.forEach(([t], i) => { if (t === j.optToRaw.length) j.optToRaw.push(i); });
     TL.sets[bmp] = j;
   }
   return TL.sets[bmp];
@@ -220,9 +223,17 @@ function tlRenderTileset() {
   const sel = (v, opts, on) => h('select', { onchange: e => on(+e.target.value) }, opts.map(o => h('option', { value: o, selected: o === v }, o)));
   return h('div', { class: 'tl-panel tl-set-panel' },
     h('div', { class: 'tl-tools' },
-      h('b', null, 'Сжатый тайлсет'),
+      h('b', null, 'Тайлсет'),
       btn('from', '🟩 «откуда»', 'Протяните по тайлам - задаст «откуда» и «сколько». Клик - сдвинуть начало.'),
       btn('to', '🟥 «куда»', 'Протяните по тайлам - задаст «куда» и «сколько». Клик - сдвинуть начало.'),
+      h('label', { title: 'Показать исходный порядок тайлов и отметить крестиком те, которые убирает сжатие' },
+        h('input', { type: 'checkbox', checked: TL.showRemoved, onchange: e => {
+          TL.showRemoved = e.target.checked;
+          store.set('tl.showRemoved', TL.showRemoved);
+          $('#tlHover').textContent = '';
+          const ts = TL.sets[TL.bmp];
+          if (ts) tlDrawSet(ts, TL.pairs[TL.sel]);
+        } }), ' весь тайлсет'),
       h('div', { class: 'spacer' }),
       h('label', null, 'в ряд ', sel(TL.perRow, [16, 32, 64], v => { TL.perRow = v; store.set('tl.perRow', v); tlDraw(); })),
       h('label', null, ' ×', sel(TL.zoom, [1, 2, 3, 4], v => { TL.zoom = v; store.set('tl.zoom', v); tlDraw(); }))),
@@ -308,32 +319,40 @@ function tlOutline(g, cells, cell, toPx) {
 }
 
 // Сетка тайлсета: сначала тайлы VRAM (0..v-1), потом полоса «ROM», потом остальные - с новой строки.
-function tlSetLayout(ts) {
-  const per = TL.perRow, z = TL.zoom, cell = 8 * z, v = TL.state.vramTiles, n = ts.optCount;
+function tlSetLayout(ts, full) {
+  const per = TL.perRow, cell = 8 * TL.zoom, v = TL.state.vramTiles;
+  const n = full ? ts.rawCount : ts.optCount;
+  const split = full ? (ts.optToRaw[v] ?? n) : Math.min(v, n);
   const gut = 44, head = 18, band = 26;
-  const rowsV = Math.ceil(Math.min(n, v) / per), rowsR = Math.ceil(Math.max(0, n - v) / per);
+  const rowsV = Math.ceil(split / per), rowsR = Math.ceil((n - split) / per);
   const romY = head + rowsV * cell;
-  const grid = t => t < v ? [t % per, Math.floor(t / per)] : [(t - v) % per, rowsV + 1000 + Math.floor((t - v) / per)];
-  const gridPx = (cx, cy) => cy < 1000 ? [gut + cx * cell, head + cy * cell] : [gut + cx * cell, romY + band + (cy - rowsV - 1000) * cell];
-  return { per, z, cell, v, n, gut, head, band, rowsV, rowsR, romY, grid, gridPx,
+  const grid = t => t < split ? [t % per, Math.floor(t / per)] : [(t - split) % per, rowsV + 1 + Math.floor((t - split) / per)];
+  const gridPx = (cx, cy) => [gut + cx * cell, cy < rowsV ? head + cy * cell : romY + band + (cy - rowsV - 1) * cell];
+  return { per, cell, v, n, split, gut, head, band, rowsV, rowsR, romY, grid, gridPx,
     W: gut + per * cell, H: romY + (rowsR ? band + rowsR * cell : 0) };
 }
 
-function tlSheet(ts, from, to, per) {   // кусок тайлсета картинкой 1:1, per тайлов в ряд
+function tlSheet(ts, from, to, per, full) {   // кусок тайлсета картинкой 1:1, per тайлов в ряд
   const n = Math.max(0, to - from), rows = Math.ceil(n / per);
   const off = document.createElement('canvas'); off.width = per * 8; off.height = Math.max(1, rows * 8);
   if (!n) return off;
   const ctx = off.getContext('2d'), img = ctx.createImageData(off.width, off.height), px = new Uint32Array(img.data.buffer);
   px.fill(0xFF201a1a);
-  for (let k = 0; k < n; k++) tlTilePixels(ts, from + k, px, off.width, (k % per) * 8, Math.floor(k / per) * 8, 0, false);
+  for (let k = 0; k < n; k++) {
+    const [t, orient] = full ? ts.rawToOpt[from + k] : [from + k, 0];
+    tlTilePixels(ts, t, px, off.width, (k % per) * 8, Math.floor(k / per) * 8, orient, false);
+  }
   ctx.putImageData(img, 0, 0);
   return off;
 }
 
 function tlDrawSet(ts, P) {
   const cv = $('#tlSet'); if (!cv) return;
-  const L = tlSetLayout(ts), { cell, v, n, per } = L;
-  if (!ts.sheets || ts.sheets.per !== per) ts.sheets = { per, vram: tlSheet(ts, 0, Math.min(n, v), per), rom: tlSheet(ts, v, n, per) };
+  const full = TL.showRemoved;
+  const L = tlSetLayout(ts, full), { cell, v, n, per, split } = L;
+  if (!ts.sheets || ts.sheets.per !== per || ts.sheets.full !== full) {
+    ts.sheets = { per, full, vram: tlSheet(ts, 0, split, per, full), rom: tlSheet(ts, split, n, per, full) };
+  }
   cv.width = L.W; cv.height = L.H;
   const g = cv.getContext('2d');
   g.imageSmoothingEnabled = false;
@@ -341,23 +360,31 @@ function tlDrawSet(ts, P) {
   // шапка VRAM
   g.fillStyle = '#1d2129'; g.fillRect(0, 0, L.W, L.head);
   g.fillStyle = '#9fb3ff'; g.font = '600 11px system-ui'; g.textBaseline = 'middle';
-  g.fillText(`VRAM фона: тайлы 0–${Math.min(n, v) - 1} (сюда пишет «куда»)`, 6, L.head / 2);
+  g.fillText(`VRAM фона: тайлы 0–${Math.min(ts.optCount, v) - 1} (сюда пишет «куда»)`, 6, L.head / 2);
   g.drawImage(ts.sheets.vram, L.gut, L.head, per * cell, L.rowsV * cell);
   if (L.rowsR) {
     g.fillStyle = '#3a2f17'; g.fillRect(0, L.romY, L.W, L.band);
     g.fillStyle = '#e0a43a'; g.fillRect(0, L.romY, L.W, 2);
     g.fillStyle = '#f3c66f'; g.font = '700 12px system-ui';
-    g.fillText(`▼ ROM: тайлы ${v}–${n - 1} — в VRAM не грузятся, отсюда только берём («откуда»)`, 6, L.romY + L.band / 2 + 1);
+    g.fillText(`▼ ROM: тайлы ${v}–${ts.optCount - 1} — в VRAM не грузятся, отсюда только берём («откуда»)`, 6, L.romY + L.band / 2 + 1);
     g.drawImage(ts.sheets.rom, L.gut, L.romY + L.band, per * cell, L.rowsR * cell);
   }
   // номера строк слева
   g.fillStyle = '#5d6573'; g.font = '10px ui-monospace, monospace'; g.textAlign = 'right';
   const step = cell < 12 ? 4 : cell < 16 ? 2 : 1;
   for (let r = 0; r < L.rowsV; r += step) { const [, y] = L.gridPx(0, r); g.fillText(r * per, L.gut - 4, y + cell / 2); }
-  for (let r = 0; r < L.rowsR; r += step) { const [, y] = L.gridPx(0, L.rowsV + 1000 + r); g.fillText(v + r * per, L.gut - 4, y + cell / 2); }
+  for (let r = 0; r < L.rowsR; r += step) { const [, y] = L.gridPx(0, L.rowsV + 1 + r); g.fillText(split + r * per, L.gut - 4, y + cell / 2); }
   g.textAlign = 'left';
 
-  const cellsOf = (from, len) => { const out = []; for (let k = 0; k < len; k++) { const t = from + k; if (t < 0 || t >= n) break; out.push(L.grid(t)); } return out; };
+  const displayIndex = t => full ? ts.optToRaw[t] : t;
+  const cellsOf = (from, len) => {
+    const end = Math.min(from + len, ts.optCount) - 1;
+    const out = [];
+    if (from < 0 || end < from) return out;
+    // Включаем исключённые ячейки между первым и последним тайлами подмены.
+    for (let i = displayIndex(from), last = displayIndex(end); i <= last; i++) out.push(L.grid(i));
+    return out;
+  };
   const area = (from, len, fill, stroke, dash, w) => {
     const cs = cellsOf(from, len); if (!cs.length) return;
     if (fill) { g.fillStyle = fill; for (const [cx, cy] of cs) { const [x, y] = L.gridPx(cx, cy); g.fillRect(x, y, cell, cell); } }
@@ -372,23 +399,59 @@ function tlDrawSet(ts, P) {
   area(s.from, s.len, 'rgba(79,191,114,.25)', '#4fbf72');
   if (TL.drag) { const a = Math.min(TL.drag.a, TL.drag.b), b = Math.max(TL.drag.a, TL.drag.b); area(a, b - a + 1, 'rgba(255,255,255,.22)', '#fff'); }
 
+  const keptAt = i => {
+    if (!full) return i;
+    const [t] = ts.rawToOpt[i];
+    return ts.optToRaw[t] === i ? t : -1;
+  };
+  if (full) {
+    const size = Math.max(3, Math.round(cell / 4));
+    g.save(); g.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (keptAt(i) >= 0) continue;
+      const [cx, cy] = L.grid(i), [x, y] = L.gridPx(cx, cy);
+      const right = x + cell - 2, top = y + 2;
+      g.moveTo(right - size, top); g.lineTo(right, top + size);
+      g.moveTo(right, top); g.lineTo(right - size, top + size);
+    }
+    g.lineCap = 'round'; g.strokeStyle = '#171017'; g.lineWidth = 3; g.stroke();
+    g.strokeStyle = '#ff9595'; g.lineWidth = 1.5; g.stroke(); g.restore();
+  }
+
   const cellAt = e => {
     const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width - L.gut, y = (e.clientY - r.top) * cv.height / r.height;
     if (x < 0) return -1;
     const cx = Math.floor(x / cell); if (cx >= per) return -1;
-    if (y >= L.head && y < L.romY) { const t = Math.floor((y - L.head) / cell) * per + cx; return t < Math.min(n, v) ? t : -1; }
-    if (y >= L.romY + L.band) { const t = v + Math.floor((y - L.romY - L.band) / cell) * per + cx; return t < n ? t : -1; }
+    if (y >= L.head && y < L.romY) { const i = Math.floor((y - L.head) / cell) * per + cx; return i < split ? i : -1; }
+    if (y >= L.romY + L.band) { const i = split + Math.floor((y - L.romY - L.band) / cell) * per + cx; return i < n ? i : -1; }
     return -1;
   };
   cv.onmousemove = e => {
-    const t = cellAt(e); if (t < 0) { $('#tlHover').textContent = ''; return; }
-    if (TL.drag) { TL.drag.b = t; tlDrawSet(ts, P); }
-    let txt = `тайл ${t} (в коде ${t * 2})` + (t >= v ? ' · ROM' : '');
+    const i = cellAt(e); if (i < 0) { $('#tlHover').textContent = ''; return; }
+    const t = keptAt(i);
+    if (TL.drag) {
+      const anchor = displayIndex(TL.drag.a);
+      let end = i;
+      // Пропущенная ячейка под мышью не становится концом диапазона.
+      while (keptAt(end) < 0) end += end < anchor ? 1 : -1;
+      TL.drag.b = keptAt(end);
+      tlDrawSet(ts, P);
+    }
+    if (t < 0) {
+      $('#tlHover').textContent = `BMP ${i} · исключён при сжатии → тайл ${ts.rawToOpt[i][0]}`;
+      return;
+    }
+    let txt = (full ? `BMP ${i} · ` : '') + `тайл ${t} (в коде ${t * 2})` + (t >= v ? ' · ROM' : '');
     if (t >= s.from && t < s.from + s.len) txt += ` → VRAM ${s.to + t - s.from}`;
     if (t >= s.to && t < s.to + s.len) txt += ` ← тайл ${s.from + t - s.to}`;
     $('#tlHover').textContent = txt;
   };
-  cv.onmousedown = e => { if (e.button !== 0) return; const t = cellAt(e); if (t < 0) return; TL.drag = { a: t, b: t }; e.preventDefault(); };
+  cv.onmousedown = e => {
+    if (e.button !== 0) return;
+    const i = cellAt(e); if (i < 0) return;
+    const t = keptAt(i); if (t < 0) return;
+    TL.drag = { a: t, b: t }; e.preventDefault();
+  };
   cv.onmouseleave = () => { $('#tlHover').textContent = ''; };
   window.onmouseup = () => {
     if (!TL.drag) return;

@@ -219,7 +219,7 @@ def read_bmp24(path):
 
 
 def compress_tileset(path, unless=False):
-    """Повтор tmx2incl (bc / bcu): палитра, сжатые тайлы и таблица opt (raw -> optIndex | orient<<10)."""
+    """Повтор tmx2incl (bc / bcu): палитра, сжатые тайлы и соответствие исходных тайлов сжатым."""
     w, h, off, data = read_bmp24(path)
     stride = (w * 3 + 3) & ~3
     pal, pal_idx = [], {}
@@ -265,14 +265,15 @@ def compress_tileset(path, unless=False):
                 continue
         roots.setdefault(t, i)
     opt_tiles, opt_of = [], {}
-    opt = []
+    raw_to_opt = []
     for i in range(len(tiles)):
         if index[i] == i:
             opt_of[i] = len(opt_tiles)
             opt_tiles.append(tiles[i])
-        opt.append(opt_of[index[i]] | (orient[i] << 10))
+        raw_to_opt.append((opt_of[index[i]], orient[i]))
     return {"bmp": os.path.basename(path), "w": tw, "h": th, "rawCount": len(tiles),
-            "optCount": len(opt_tiles), "pal": pal, "opt": opt,
+            "optCount": len(opt_tiles), "pal": pal, "rawToOpt": raw_to_opt,
+            "opt": [i | (o << 10) for i, o in raw_to_opt],
             "tiles": base64.b64encode(b"".join(opt_tiles)).decode("ascii")}
 
 
