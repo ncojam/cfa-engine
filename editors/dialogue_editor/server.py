@@ -7,7 +7,7 @@ Graveblood — Dialogue Editor (local web server, Python 3 stdlib only)
     python3 server.py --project /cfa_engine/project
 
 By default the project is located relative to this file: <editor>/../../project
-Reads/writes  <project>/src/dialogues.cpp  and  <project>/src/dialogues.h
+Reads/writes  <project>/src/missions/dialogues.cpp  and  <project>/src/missions/dialogues.h
 Backups go to <editor>/backups/ before every save.
 Editor-only data (statuses, NPC per dialogue, emotion names) -> <editor>/editor_meta.json
 """
@@ -392,21 +392,25 @@ def render_bmp_emotion(path, is_sheet, emo):
 
 # ------------------------------------------------------------------ overworld sprites (one idle frame per character)
 # Как в движке: NPC-кадр 16x32 = тайлы (32 + legsColor*8 + subtype) + lin*16, 2 тайла в ширину, 4 строки
-# (ActorNPC::copyFrameGfx), с листа chr_spr[gfxFrom] (persons.cpp) или с gr_chars (mss-chars.bmp) при gfxFrom = -1.
-# Вика — vika00 (mss-vika00.bmp), idle: тайл 16 (player_drawing.cpp). Прозрачный цвет — (0,0) spr_palette.bmp.
+# (ActorNPC::copyFrameGfx), с листа chr_spr[gfxFrom] (src/gfx/char_sprites_gen.cpp) или с gr_chars (mss-chars.bmp) при gfxFrom = -1.
+# Вика — vika00 (mss-vika00.bmp), idle: тайл 16 (src/player/player_drawing.cpp). Прозрачный цвет — (0,0) spr_palette.bmp.
 
 SPRITE_INFO = {"key": None, "chars": {}}
 
 
-def _src(name):
-    p = os.path.join(os.path.dirname(CFG['cpp']), name)
+def _src_path(*parts):
+    return os.path.join(CFG['project'], 'src', *parts)
+
+
+def _src(*parts):
+    p = _src_path(*parts)
     return read_text(p)[0] if os.path.isfile(p) else ''
 
 
 def _sprite_sheets():
-    """идентификатор tmx2incl (chr_spr_lidia, gr_chars, vika00) -> имя BMP, по build_graphics.sh"""
+    """идентификатор tmx2incl (chr_spr_lidia, gr_chars, vika00) -> имя BMP, по graphics_build.sh"""
     out = {}
-    for fn in ('build_graphics.sh', 'build_graphics.bat'):
+    for fn in ('graphics_build.sh', 'build_graphics.sh', 'build_graphics.bat'):
         p = os.path.join(CFG['project'], fn)
         if os.path.isfile(p):
             for m in re.finditer(r'\s+b\s+"?[^\s"]*?([\w.-]+\.bmp)"?\s+(\w+)', read_text(p)[0]):
@@ -417,7 +421,7 @@ def _sprite_sheets():
 
 
 def _mission_npcs():
-    src = re.sub(r'//[^\n]*|/\*.*?\*/', '', _src('mission_objects.h'), flags=re.S)
+    src = re.sub(r'//[^\n]*|/\*.*?\*/', '', _src('missions', 'mission_objects.h'), flags=re.S)
     res = []
     for arr in re.finditer(r'\[\s*\]\s*=\s*\{(.*?)\};', src, re.S):
         for ent in re.split(r'\bnullptr\b', arr.group(1)):
@@ -432,17 +436,21 @@ def _mission_npcs():
 
 
 def sprite_table():
-    files = [os.path.join(os.path.dirname(CFG['cpp']), f) for f in ('mission_objects.h', 'persons.cpp')]
+    files = [
+        _src_path('missions', 'mission_objects.h'),
+        _src_path('gfx', 'char_sprites_gen.cpp'),
+        _src_path('scenes', 'ActorSkater.cpp'),
+    ]
     key = tuple(os.path.getmtime(f) if os.path.isfile(f) else 0 for f in files)
     if SPRITE_INFO['key'] == key:
         return SPRITE_INFO['chars']
     sheets = _sprite_sheets()
-    m = re.search(r'\bchr_spr\s*\[[^\]]*\]\s*=\s*\{(.*?)\};', _src('persons.cpp'), re.S)
+    m = re.search(r'\bchr_spr\s*\[[^\]]*\]\s*=\s*\{(.*?)\};', _src('gfx', 'char_sprites_gen.cpp'), re.S)
     chr_spr = re.findall(r'(\w+?)_til\b|\bnullptr\b', m.group(1)) if m else []
     from collections import Counter
     npcs = _mission_npcs()
-    # листы скейтеров (ActorSkater.cpp): линия 0 = 8 px, idle — линия 1 = тайл 16, legsColor не используется
-    skater = set(re.findall(r'\bsheet\s*=\s*(chr_spr_\w+?)_til', _src('ActorSkater.cpp')))
+    # листы скейтеров (src/scenes/ActorSkater.cpp): линия 0 = 8 px, idle — линия 1 = тайл 16, legsColor не используется
+    skater = set(re.findall(r'\bsheet\s*=\s*(chr_spr_\w+?)_til', _src('scenes', 'ActorSkater.cpp')))
     out = {0: {"sheet": sheets['vika00'], "tile": 16, "from": "Вика: основной тайлсет"}}
     ids = {c for c, *_ in npcs} | {i for i, n in enumerate(chr_spr) if n and n != 'chr_spr_items'}
     for cid in sorted(ids - {0}):
@@ -601,8 +609,8 @@ def api_portraits_convert(body):
 # ------------------------------------------------------------------ API
 
 def load_font():
-    """font[] from sys8.font.h (same table BubbleGum::setFont(font) uses)."""
-    cand = os.path.join(os.path.dirname(CFG['cpp']), 'sys8.font.h')
+    """font[] from src/gfx/sys8.font.h (same table BubbleGum::setFont(font) uses)."""
+    cand = _src_path('gfx', 'sys8.font.h')
     if not os.path.isfile(cand):
         cand = None
         for dp, dns, fns in os.walk(CFG['project']):
@@ -622,12 +630,12 @@ def load_font():
 
 
 def load_mission_order():
-    """Порядок прохождения миссий из src/mission_order.cpp (массив missionOrder[]).
+    """Порядок прохождения миссий из src/missions/mission_order.cpp (массив missionOrder[]).
 
     Возвращает список ID миссий (индексы dPointers) или [], если файла нет.
     Редактор только показывает миссии в этом порядке; dPointers не трогает.
     """
-    path = os.path.join(os.path.dirname(CFG['cpp']), 'mission_order.cpp')
+    path = _src_path('missions', 'mission_order.cpp')
     if not os.path.exists(path):
         return []
     src = read_text(path)[0]
@@ -643,7 +651,7 @@ def api_load():
     cpp, _, _ = read_text(CFG['cpp'])
     model = dlgcore.load_model(cpp)
     chars = []
-    pers = os.path.join(os.path.dirname(CFG['cpp']), 'persons.cpp')
+    pers = _src_path('social', 'persons.cpp')
     if os.path.exists(pers):
         chars = dlgcore.parse_characters(read_text(pers)[0])
     portraits = {}
@@ -798,12 +806,11 @@ def api_tiles_delpair(body):
 # ------------------------------------------------------------------ вкладка «Группы»
 
 def _gr_paths():
-    src = os.path.join(CFG['project'], 'src')
-    return os.path.join(src, 'groups.h'), os.path.join(src, 'groups.cpp')
+    return _src_path('social', 'groups.h'), _src_path('social', 'groups.cpp')
 
 
 def _gr_names():
-    pers = os.path.join(CFG['project'], 'src', 'persons.cpp')
+    pers = _src_path('social', 'persons.cpp')
     return dlgcore.parse_characters(read_text(pers)[0]) if os.path.isfile(pers) else []
 
 
@@ -818,7 +825,7 @@ def api_groups_state():
     model = grcore.parse(h, c)
     dlg = read_text(CFG['cpp'])[0]
     defaults = grcore.parse_defaults(dlg)
-    jp = os.path.join(CFG['project'], 'src', 'jokes.cpp')
+    jp = _src_path('social', 'jokes.cpp')
     if os.path.isfile(jp):
         defaults['JOKE'] = grcore.parse_joke_defaults(read_text(jp)[0])
     return {"model": model, "situations": grcore.SITUATIONS, "levels": grcore.LEVELS, "textMax": grcore.TEXT_MAX,
@@ -835,7 +842,7 @@ def api_groups_save(body):
 # ------------------------------------------------------------------ вкладка «NPC» (колесо взаимодействий)
 
 def _npc_path():
-    return os.path.join(CFG['project'], 'src', 'interactions.cpp')
+    return _src_path('social', 'interactions.cpp')
 
 
 ICON_CACHE = {}
@@ -876,8 +883,7 @@ def api_npc_preview(body):
 # ------------------------------------------------------------------ вкладка «Персонажи» (personality.h/.cpp)
 
 def _pe_paths():
-    src = os.path.join(CFG['project'], 'src')
-    return os.path.join(src, 'personality.h'), os.path.join(src, 'personality.cpp')
+    return _src_path('social', 'personality.h'), _src_path('social', 'personality.cpp')
 
 
 def api_people_state():
@@ -890,7 +896,7 @@ def api_people_state():
     with open(cp, encoding='utf-8') as f:
         c = f.read()
     model = pecore.parse(h, c, len(names))
-    pers = read_text(os.path.join(CFG['project'], 'src', 'persons.cpp'))[0]
+    pers = read_text(_src_path('social', 'persons.cpp'))[0]
     likes = [[int(x) for x in v.split(',')] for _, v in re.findall(r'\{\s*"([^"]+)",\s*\{([\d,\s]+)\}', pers)]
     groups = {"names": [], "of": []}
     gh, gc = _gr_paths()
@@ -910,38 +916,44 @@ def api_people_save(body):
                           lambda m: pecore.generate(m, _gr_names()), api_people_state)
 
 
-# ------------------------------------------------------------------ вкладка «Свет» (light_profiles.cpp)
+# ------------------------------------------------------------------ вкладка «Свет» (light_profiles.cpp + time_weather_manager.cpp)
 
 def _li_paths():
-    return [os.path.join(CFG['project'], 'src', 'light_profiles.cpp')]
+    return [_src_path('gfx', 'light_profiles.cpp'), _src_path('gfx', 'time_weather_manager.cpp')]
 
 
 def api_light_state():
-    p = _li_paths()[0]
+    p, tw = _li_paths()
     if not os.path.isfile(p):
         return {"error": "нет %s" % p}
+    if not os.path.isfile(tw):
+        return {"error": "нет %s" % tw}
     with open(p, encoding='utf-8') as f:
-        model = licore.parse(f.read())
-    tw = os.path.join(CFG['project'], 'src', 'time_weather_manager.cpp')
-    sky = licore.parse_sky(read_text(tw)[0]) if os.path.isfile(tw) else {}
+        lp_text = f.read()
+    tw_text = read_text(tw)[0]
+    model = licore.parse(lp_text, tw_text)
+    sky = licore.parse_sky(tw_text)
     usage_levels = {}
     try:
         usage_levels = stcore.load_usage(CFG['project']).get('levels', {})
     except Exception:  # noqa: BLE001 — превью карты не обязательно
         pass
-    return {"model": model, "limits": licore.LIMITS, "maxKeys": licore.MAX_KEYS, "sky": sky,
+    return {"model": model, "limits": licore.LIMITS, "twLimits": licore.TW_LIMITS,
+            "maxKeys": licore.MAX_KEYS, "sky": sky,
             "maps": stcore.list_maps(CFG['project']), "tilesets": stcore.list_tilesets(CFG['project']),
             "levelMaps": usage_levels, "hash": hash_files(_li_paths()), "files": _li_paths()}
 
 
 def api_light_save(body):
-    return save_generated(body, _li_paths(), 'light_profiles.cpp', licore.validate, licore.generate, api_light_state)
+    old_tw = read_text(_li_paths()[1])[0]
+    return save_generated(body, _li_paths(), 'light_profiles.cpp / time_weather_manager.cpp',
+                          licore.validate, lambda m: licore.generate_all(m, old_tw), api_light_state)
 
 
 # ------------------------------------------------------------------ вкладка «Миссии» (mission_order.cpp)
 
 def _mo_paths():
-    return [os.path.join(CFG['project'], 'src', 'mission_order.cpp')]
+    return [_src_path('missions', 'mission_order.cpp')]
 
 
 def _mo_missions():
@@ -1229,8 +1241,8 @@ def main():
     a = ap.parse_args()
 
     CFG['project'] = a.project
-    CFG['cpp'] = os.path.join(a.project, 'src', 'dialogues.cpp')
-    CFG['h'] = os.path.join(a.project, 'src', 'dialogues.h')
+    CFG['cpp'] = os.path.join(a.project, 'src', 'missions', 'dialogues.cpp')
+    CFG['h'] = os.path.join(a.project, 'src', 'missions', 'dialogues.h')
     CFG['gfx_dirs'] = a.gfx or [a.project]
     CFG['verbose'] = a.verbose
     CFG['images'] = a.images or os.path.join(a.project, 'images')

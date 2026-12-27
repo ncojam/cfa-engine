@@ -30,7 +30,7 @@ class Proj:
     def __init__(self, tmp, seed=1):
         rng = random.Random(seed)
         self.root = tmp
-        for d in ("images", "resources", "src", "tools"):
+        for d in ("images", "resources", os.path.join("src", "gfx"), "tools"):
             os.makedirs(os.path.join(tmp, d))
         self.tw, self.th = 16, 16
         cells = [MAG_TILE] + [rnd_tile(rng) for _ in range(self.tw * self.th - 1)]
@@ -47,7 +47,7 @@ class Proj:
             f.write('"$TMX2INCL" bct ../images/mts-t.bmp ../resources/map-t.tmx gr_t\n')
         ts = tpcore.Tileset.from_bmp(self.bmp)
         a, b = ts.opt[30] * 2, ts.opt[40] * 2
-        with open(os.path.join(tmp, "src", "supertiles.cpp"), "w") as f:
+        with open(os.path.join(tmp, "src", "gfx", "supertiles.cpp"), "w") as f:
             f.write(TABLE % (a, a, a, b))
         self._orig_usage = stcore.load_usage
         stcore.load_usage = lambda project: {"use": {"0": ["t"], "1": ["t"]}, "errors": []}
@@ -110,7 +110,7 @@ class TpCoreTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(res["backup"]))
         with open(os.path.join(res["backup"], "supertiles.cpp")) as f:
             self.assertIn("%d" % (tpcore.Tileset.from_bmp(Bmp.load(os.path.join(res["backup"], "mts-t.bmp"))).opt[30] * 2), f.read())
-        _, pairs, _ = stcore.parse_table(open(os.path.join(self.proj, "src", "supertiles.cpp")).read())
+        _, pairs, _ = stcore.parse_table(open(os.path.join(self.proj, "src", "gfx", "supertiles.cpp")).read())
         a_new = pairs[0]["a"]["to"] // 2
         ts0 = tpcore.Tileset.from_bmp(Bmp.load(os.path.join(res["backup"], "mts-t.bmp")))
         _, p0, _ = stcore.parse_table(open(os.path.join(res["backup"], "supertiles.cpp")).read())

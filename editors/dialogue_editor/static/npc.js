@@ -1,4 +1,4 @@
-// ============================================================ Вкладка «NPC»: колесо взаимодействий (project/src/interactions.cpp)
+// ============================================================ Вкладка «NPC»: колесо взаимодействий (project/src/social/interactions.cpp)
 // Уровень колеса = 4 записи подряд (↑ → ↓ ←). Корень - записи 0..3; подменю (does 0) указывает attr
 // на первую из своих четырёх. Сервер генерирует файл целиком (incore.py).
 
@@ -79,7 +79,7 @@ function npRender() {
   root.append(h('div', { class: 'np' },
     h('div', { class: 'gr-bar' },
       h('b', null, 'Колесо взаимодействий с NPC'),
-      h('span', { class: 'tl-hint' }, `${npc.length} записей · ${locked} заблокировано · src/interactions.cpp`),
+      h('span', { class: 'tl-hint' }, `${npc.length} записей · ${locked} заблокировано · src/social/interactions.cpp`),
       h('div', { class: 'spacer' }),
       h('button', { class: 'chip' + (NP.code ? ' on' : ''), onclick: () => { NP.code = !NP.code; npRender(); } }, '</> весь файл'),
       ...NP.buttons()),

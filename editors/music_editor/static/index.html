@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru" data-dawn-theme="graveblood">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DAWN.graveblood — Music Editor</title>
+  <link rel="stylesheet" href="/dawn/dawn.css">
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #0c0d10; color: #e4e6ea; }
+  </style>
+</head>
+<body>
+  <script type="module">
+    globalThis.__DAWN_STANDALONE__ = true;
+    globalThis.__DAWN_MODE__ = "graveblood";
+    globalThis.__DAWN_DEFAULT_THEME__ = "graveblood";
+    globalThis.__DAWN_FORCE_GRID__ = true;
+    globalThis.__DAWN_BRIDGE_URL__ = "";  // same origin in standalone wrapper
+
+    const { openDawn } = await import("/dawn/index.js");
+    await openDawn(null);
+  </script>
+</body>
+</html>

@@ -19,8 +19,8 @@ PARAMS += -mthumb -mthumb-interwork -g -O2
 PARAMS += -Iout -I..
 
 # Список папок с исходниками (как в исходном Windows-Makefile)
-SRC_DIRS = src src/music src/player src/npc src/companions
-INCLUDES = -Isrc -Isrc/music -Isrc/player
+SRC_DIRS = src src/core src/gfx src/audio src/music src/actors src/enemies src/scenes src/player src/npc src/companions src/social src/missions
+INCLUDES = $(addprefix -I,$(SRC_DIRS))
 
 # Собираем ВСЕ .cpp файлы с путями из всех SRC_DIRS
 MODULES_CPP = $(foreach dir,$(SRC_DIRS),$(wildcard $(dir)/*.cpp))
@@ -50,15 +50,17 @@ out/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(PARAMS) $(INCLUDES) -o $@ -c $<
 
-out/build_info.o: FORCE
-out/build_info.o: PARAMS += -DBUILD_VERSION='"$(BUILD_VERSION)"'
+out/core/build_info.o: FORCE
+out/core/build_info.o: PARAMS += -DBUILD_VERSION='"$(BUILD_VERSION)"'
 FORCE:
 
 dep: $(MODULES_DEP)
 
+.DELETE_ON_ERROR:
+
 out/%.dep: %.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) -MT $(patsubst %.dep,%.o,$@) -MM $(PARAMS) $(INCLUDES) $< > $@
+	$(CXX) -MT $(patsubst %.dep,%.o,$@) -MM $(PARAMS) $(INCLUDES) $< > $@.tmp && mv $@.tmp $@
 
 -include $(MODULES_DEP)
 

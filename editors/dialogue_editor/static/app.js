@@ -288,7 +288,7 @@ function select(name, scrollTo) {
   if (scrollTo != null) setTimeout(() => flashPhrase(scrollTo), 30);
   const row = $(`.d-row[data-name="${name}"]`); if (row) row.scrollIntoView({block:'nearest'});
 }
-// Миссии в порядке прохождения (src/mission_order.cpp → missionOrder[]).
+// Миссии в порядке прохождения (src/missions/mission_order.cpp → missionOrder[]).
 // Индекс в S.missions = ID миссии (= curMission, индекс dPointers) и при
 // сохранении не меняется; здесь меняется только порядок показа.
 // Миссии, которых нет в missionOrder, идут в конце по ID (pos = -1).
@@ -565,7 +565,7 @@ function addMission() {
   const m = { name, title, dialogues:[] };
   S.missions.push(m); S.open.add(name); S.structDirty = true;
   addDialogue(m);
-  if ((S.order || []).length) toast(`${name}: ID ${S.missions.length - 1}. Чтобы задать место в сюжете, впиши ${S.missions.length - 1} в missionOrder[] (src/mission_order.cpp)`);
+  if ((S.order || []).length) toast(`${name}: ID ${S.missions.length - 1}. Чтобы задать место в сюжете, впиши ${S.missions.length - 1} в missionOrder[] (src/missions/mission_order.cpp)`);
 }
 
 // ============================================================ editor

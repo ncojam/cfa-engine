@@ -1,4 +1,4 @@
-"""Вкладка «Миссии»: порядок прохождения — массив missionOrder[] в project/src/mission_order.cpp.
+"""Вкладка «Миссии»: порядок прохождения — массив missionOrder[] в project/src/missions/mission_order.cpp.
 
 Модель: {"order": [{"id": 0, "note": "Вступление"}, ...]}
 Переписывается только тело массива; остальной файл (nextMissionAfter и т.д.) не трогаем.

@@ -1,4 +1,4 @@
-// ============================================================ Вкладка «Группы» (project/src/groups.h/.cpp)
+// ============================================================ Вкладка «Группы» (project/src/social/groups.h/.cpp)
 // Три подвкладки: группы и отношения между ними (граф + матрица), состав (перетаскивание
 // персонажей), фразы групп по ситуациям. Модель целиком уходит на сервер, тот генерирует оба файла.
 
@@ -30,7 +30,7 @@ function grRender() {
     h('div', { class: 'gr-bar' },
       sub('rel', '🕸 Группы и отношения'), sub('mem', '🧑‍🤝‍🧑 Состав'), sub('phr', '💬 Фразы'),
       h('div', { class: 'spacer' }),
-      h('span', { class: 'tl-hint' }, GR.st.files[0].replace(/.*[\\/]src[\\/]/, 'src/') + ', groups.cpp'),
+      h('span', { class: 'tl-hint' }, GR.st.files.map(f => f.replace(/.*[\\/]src[\\/]/, 'src/')).join(', ')),
       ...GR.buttons()),
     h('div', { class: 'gr-body' }, GR.sub === 'mem' ? grRenderMembers() : GR.sub === 'phr' ? grRenderPhrases() : grRenderRel())));
 }

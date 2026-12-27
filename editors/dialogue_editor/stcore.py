@@ -1,4 +1,4 @@
-"""Вкладка «Подмена тайлов»: таблица superTilerPairs (project/src/supertiles.cpp),
+"""Вкладка «Подмена тайлов»: таблица superTilerPairs (project/src/gfx/supertiles.cpp),
 сжатые тайлсеты (как их делает tools/tmx2incl.cpp с флагом c) и карты tmx.
 
 Единицы в таблице (см. шапку supertiles.cpp): {куда, откуда} - в полутайлах (тайл*2),
@@ -25,11 +25,19 @@ LABEL_RE = re.compile(r"^(\s*)//\s*\[(\d+)\]\s*(.*?)\s*->\s*\[(\d+)\]\s*(.*?)(?:
 EXPR_RE = re.compile(r"^[\d\s+\-*()]+$")
 
 
+def _build_script(project):
+    for name in ("graphics_build.sh", "build_graphics.sh"):
+        p = os.path.join(project, name)
+        if os.path.isfile(p):
+            return p
+    return os.path.join(project, "graphics_build.sh")
+
+
 def paths(project):
     return {
-        "table": os.path.join(project, "src", "supertiles.cpp"),
+        "table": os.path.join(project, "src", "gfx", "supertiles.cpp"),
         "usage_tool": os.path.join(project, "tools", "supertile_usage.py"),
-        "build": os.path.join(project, "build_graphics.sh"),
+        "build": _build_script(project),
         "images": os.path.join(project, "images"),
         "resources": os.path.join(project, "resources"),
         # области «где игрок» для состояний подмены - только для редактора, движок не читает

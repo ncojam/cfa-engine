@@ -39,6 +39,9 @@ Thumbs.db
 
 *.bmp
 editors/dialogue_editor/backups/
+editors/music_editor/_cache/
+editors/music_editor/backups/
+editors/music_editor/projects/
 __pycache__/
 *.pyc
 editors/**/*.kra

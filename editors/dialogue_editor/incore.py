@@ -1,4 +1,4 @@
-"""Вкладка «NPC»: колесо взаимодействий - project/src/interactions.cpp (interactNPC[], interactPET[]).
+"""Вкладка «NPC»: колесо взаимодействий - project/src/social/interactions.cpp (interactNPC[], interactPET[]).
 
 Файл генерирует этот модуль (generate), читает (parse) - регулярками по тому же формату.
 Запись: { "NAME", iconNum, does, attr, attR, locked }

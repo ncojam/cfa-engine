@@ -174,7 +174,7 @@ function tlRenderHead(P) {
     tlDirty(i) && i < TL.orig.length ? h('button', { class: 'btn small ghost', onclick: () => { TL.pairs[i] = tlClone(TL.orig[i]); tlRender(); } }, 'сбросить пару') : null,
     h('button', { class: 'btn small danger', onclick: () => tlDeletePair(i), title: 'Удалить эту пару из supertiles.cpp вместе с её fgtile-триггерами (номера следующих пар сдвигаются, ссылки в картах пересчитываются)' }, '🗑 пара'),
     h('button', { class: 'btn', onclick: () => tlReload(), title: 'Перечитать supertiles.cpp и карты с диска' }, '⟳ С диска'),
-    h('button', { class: 'btn primary' + (dirty ? ' dirty' : ''), disabled: !dirty || TL.busy, onclick: () => tlSave(), title: 'Записать в src/supertiles.cpp (Ctrl+S)' }, 'Сохранить'));
+    h('button', { class: 'btn primary' + (dirty ? ' dirty' : ''), disabled: !dirty || TL.busy, onclick: () => tlSave(), title: 'Записать в src/gfx/supertiles.cpp (Ctrl+S)' }, 'Сохранить'));
 }
 
 function tlRenderStates(P) {
