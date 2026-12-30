@@ -19,7 +19,7 @@ PARAMS += -mthumb -mthumb-interwork -g -O2
 PARAMS += -Iout -I..
 
 # Список папок с исходниками (как в исходном Windows-Makefile)
-SRC_DIRS = src src/core src/gfx src/audio src/music src/actors src/enemies src/scenes src/player src/npc src/companions src/social src/missions
+SRC_DIRS = src src/core src/gfx src/audio src/music src/actors src/enemies src/scenes src/player src/npc src/companions src/social src/missions src/minigolf
 INCLUDES = $(addprefix -I,$(SRC_DIRS))
 
 # Собираем ВСЕ .cpp файлы с путями из всех SRC_DIRS

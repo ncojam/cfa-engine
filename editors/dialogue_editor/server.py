@@ -37,6 +37,7 @@ import pecore  # noqa: E402
 import licore  # noqa: E402
 import mocore  # noqa: E402
 import tpcore  # noqa: E402
+import ambcore  # noqa: E402
 
 PORTRAITS_DIR = os.path.normpath(os.path.join(HERE, '..', 'portraits'))
 sys.path.insert(0, PORTRAITS_DIR)
@@ -473,11 +474,8 @@ def sprite_table():
     return out
 
 
-def render_sprite(cid):
-    info = sprite_table().get(cid)
-    if not info:
-        return None
-    path = os.path.join(CFG['images'], info['sheet'])
+def _render_sheet_tile_png(sheet_name, t0):
+    path = os.path.join(CFG['images'], sheet_name)
     if not os.path.isfile(path):
         return None
     mt = os.path.getmtime(path)
@@ -488,7 +486,6 @@ def render_sprite(cid):
     key = gp.read_bmp(pal).color(0, 0) if os.path.isfile(pal) else (255, 0, 255)
     W, H = 16, 32
     px = bytearray(W * H * 4)
-    t0 = info['tile']
     for lin in range(4):
         for tx in range(2):
             t = t0 + lin * 16 + tx
@@ -503,6 +500,29 @@ def render_sprite(cid):
                     i = ((lin * 8 + y) * W + tx * 8 + x) * 4
                     px[i:i + 4] = bytes((col[0], col[1], col[2], 255))
     return png_rgba(W, H, bytes(px))
+
+
+def render_sprite(cid):
+    info = sprite_table().get(cid)
+    if not info:
+        return None
+    return _render_sheet_tile_png(info['sheet'], info['tile'])
+
+
+def render_preset_sprite(cid, gf, lc, sub):
+    sheets = _sprite_sheets()
+    m = re.search(r'\bchr_spr\s*\[[^\]]*\]\s*=\s*\{(.*?)\};', _src('gfx', 'char_sprites_gen.cpp'), re.S)
+    chr_spr = re.findall(r'(\w+?)_til\b|\bnullptr\b', m.group(1)) if m else []
+    skater = set(re.findall(r'\bsheet\s*=\s*(chr_spr_\w+?)_til', _src('scenes', 'ActorSkater.cpp')))
+    if gf >= 0 and gf < len(chr_spr) and chr_spr[gf] and chr_spr[gf] != 'chr_spr_items':
+        sheet = sheets.get(chr_spr[gf], chr_spr[gf] + '.bmp')
+        tile = 16 if chr_spr[gf] in skater else 32 + lc * 8 + sub
+        return _render_sheet_tile_png(sheet, tile)
+    if gf == -1 and 'gr_chars' in sheets:
+        return _render_sheet_tile_png(sheets['gr_chars'], 32 + lc * 8 + sub)
+    if cid == 0 and 'vika00' in sheets:
+        return _render_sheet_tile_png(sheets['vika00'], 16 + lc * 8 + sub)
+    return render_sprite(cid)
 
 
 def api_portraits_status():
@@ -979,6 +999,67 @@ def api_missions_save(body):
                           lambda m: mocore.generate(old, m), api_missions_state)
 
 
+# ------------------------------------------------------------------ вкладка «Зоны и NPC» (ambient_npcs.cpp)
+
+def _amb_paths():
+    return [_src_path('missions', 'ambient_npcs.cpp'), _src_path('missions', 'mission_objects.h')]
+
+
+def api_zones_state():
+    p, mo_p = _amb_paths()
+    if not os.path.isfile(p):
+        return {"error": "нет %s" % p}
+    if not os.path.isfile(mo_p):
+        return {"error": "нет %s" % mo_p}
+    with open(p, encoding='utf-8') as f:
+        amb_txt = f.read()
+    with open(mo_p, encoding='utf-8') as f:
+        mo_txt = f.read()
+    model = ambcore.parse(amb_txt, mo_txt)
+    ref = ambcore.load_reference(CFG['project'])
+    return {
+        "model": model,
+        "ref": ref,
+        "maps": stcore.list_maps(CFG['project']),
+        "tilesets": stcore.list_tilesets(CFG['project']),
+        "hash": hash_files(_amb_paths()),
+        "files": _amb_paths(),
+    }
+
+
+def _amb_validate(m):
+    if not isinstance(m, dict):
+        return ["некорректная модель"]
+    errs = []
+    if len(m.get("schedules") or []) != 24:
+        errs.append("schedules должен содержать ровно 24 уровня")
+    mn = m.get("missionNpcs")
+    if mn is not None:
+        if not isinstance(mn, dict):
+            errs.append("missionNpcs должен быть словарём")
+        else:
+            for mid_k, items in mn.items():
+                if not isinstance(items, list):
+                    errs.append("missionNpcs[%s] должен быть списком" % mid_k)
+                    break
+                for it in items:
+                    if not isinstance(it, dict) or not isinstance(it.get("props"), list):
+                        errs.append("missionNpcs[%s] содержит некорректный объект" % mid_k)
+                        break
+    return errs
+
+
+def api_zones_save(body):
+    p, mo_p = _amb_paths()
+    old_amb = open(p, encoding='utf-8').read()
+    old_mo = open(mo_p, encoding='utf-8').read()
+    return save_generated(
+        body, _amb_paths(), 'ambient_npcs.cpp / mission_objects.h', _amb_validate,
+        lambda m: [ambcore.generate(old_amb, m), ambcore.generate_mission_objects(old_mo, m)],
+        api_zones_state,
+    )
+
+
 
 # ------------------------------------------------------------------ вкладка «Тайлсет» (упаковка картинки в тайлы)
 
@@ -1076,6 +1157,7 @@ DATA_TABS = {
     'npc': (api_npc_state, api_npc_save),
     'light': (api_light_state, api_light_save),
     'missions': (api_missions_state, api_missions_save),
+    'zones': (api_zones_state, api_zones_save),
 }
 
 
@@ -1141,6 +1223,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(200, api_tiles_fg(q.get('tmx')))
                     if path == '/api/tiles/map':
                         return self._send(200, api_tiles_map(q.get('tmx')))
+            if path == '/api/zones/sprite.png':
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                with LOCK:
+                    png = render_preset_sprite(int(q.get('cid', 0)), int(q.get('gf', -1)), int(q.get('lc', 0)), int(q.get('sub', 0)))
+                if png is None:
+                    return self._send(404, {"error": "no sprite"})
+                return self._send(200, png, 'image/png')
             m = re.fullmatch(r'/api/(\w+)/state', path)
             if m and m.group(1) in DATA_TABS:
                 with LOCK:

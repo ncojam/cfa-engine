@@ -620,14 +620,20 @@ def _finalize_pcm16(
     hard_dur_sec: float | None = None,
     fade_out_from_sec: float | None = None,
     quantize_gba_8bit: bool = False,
+    fade_in_sec: float | None = None,
 ) -> np.ndarray:
-    """Shared PCM16 trim / hard-duration fade-out / GBA 8-bit quantization pipeline."""
+    """Shared PCM16 trim / fade-in / hard-duration fade-out / GBA 8-bit quantization pipeline."""
     if trim_silence and len(arr):
         max_val = int(np.max(np.abs(arr)))
         if max_val > 12:
             nz = np.where(np.abs(arr) > max(8, int(max_val * 0.015)))[0]
             if len(nz):
                 arr = arr[max(0, int(nz[0])):]
+
+    if fade_in_sec is not None and fade_in_sec > 0 and len(arr) > 1:
+        fi_n = max(1, min(len(arr), int(round(float(fade_in_sec) * sample_rate))))
+        env_in = np.linspace(0.0, 1.0, fi_n, dtype=np.float32)
+        arr[:fi_n] = np.round(arr[:fi_n].astype(np.float32) * env_in).astype(np.int16)
 
     if hard_dur_sec is not None and hard_dur_sec > 0:
         max_n = max(16, int(round(float(hard_dur_sec) * sample_rate)))
@@ -664,6 +670,7 @@ def render_midi_to_wav(
     quantize_gba_8bit: bool = False,
     fade_out_from_sec: float | None = None,
     hard_dur_sec: float | None = None,
+    fade_in_sec: float | None = None,
 ) -> Path:
     """
     Render MIDI bytes through fluidsynth + ffmpeg to mono 16-bit WAV at sample_rate.
@@ -710,6 +717,7 @@ def render_midi_to_wav(
             trim_silence=trim_silence,
             hard_dur_sec=hard_dur_sec,
             fade_out_from_sec=fade_out_from_sec,
+            fade_in_sec=fade_in_sec,
             quantize_gba_8bit=quantize_gba_8bit,
         )
 
@@ -735,12 +743,13 @@ def render_sf2_single_note(
     quantize_8bit: bool = False,
     bend_segs: list[dict] | None = None,
     fade_out_from_sec: float | None = None,
+    fade_in_sec: float | None = None,
 ) -> Path:
     """
-    Render a single note (optionally with pitch/volume bend segments or smooth fade-out) from SoundFont with caching.
+    Render a single note (optionally with pitch/volume bend segments or smooth fade-in/fade-out) from SoundFont with caching.
     bend_segs: [{ t0: sec, t1: sec, fromSemi, toSemi, fromMul, toMul }]
     """
-    sig_obj = f"{sf2_path}|{bank}|{preset}|{midi_note}|{duration_sec:.3f}|{velocity}|{sample_rate}|{int(trim_silence)}|{int(quantize_8bit)}|{bend_segs or ''}|{fade_out_from_sec or ''}|v3"
+    sig_obj = f"{sf2_path}|{bank}|{preset}|{midi_note}|{duration_sec:.3f}|{velocity}|{sample_rate}|{int(trim_silence)}|{int(quantize_8bit)}|{bend_segs or ''}|{fade_out_from_sec or ''}|{fade_in_sec or ''}|v3"
     h = hashlib.sha1(sig_obj.encode("utf-8")).hexdigest()[:16]
     out_wav = Path(cache_dir) / f"sf2_{bank}_{preset}_{midi_note}_{sample_rate}_{h}.wav"
     if out_wav.exists():
@@ -790,6 +799,7 @@ def render_sf2_single_note(
         trim_silence=trim_silence,
         quantize_gba_8bit=quantize_8bit,
         fade_out_from_sec=fade_out_from_sec,
+        fade_in_sec=fade_in_sec,
         hard_dur_sec=duration_sec,
     )
 
@@ -884,11 +894,12 @@ def render_custom_sample_note(
     quantize_8bit: bool = False,
     bend_segs: list[dict] | None = None,
     fade_out_from_sec: float | None = None,
+    fade_in_sec: float | None = None,
 ) -> Path:
     """Render one pitch-shifted/shaped note from an uploaded custom WAV with caching."""
     wp = Path(wav_path)
     mt = int(wp.stat().st_mtime) if wp.exists() else 0
-    sig_obj = f"custom|{wp}|{mt}|{root_note}|{midi_note}|{duration_sec:.3f}|{velocity}|{sample_rate}|{int(trim_silence)}|{int(quantize_8bit)}|{bend_segs or ''}|{fade_out_from_sec or ''}|v1"
+    sig_obj = f"custom|{wp}|{mt}|{root_note}|{midi_note}|{duration_sec:.3f}|{velocity}|{sample_rate}|{int(trim_silence)}|{int(quantize_8bit)}|{bend_segs or ''}|{fade_out_from_sec or ''}|{fade_in_sec or ''}|v1"
     h = hashlib.sha1(sig_obj.encode("utf-8")).hexdigest()[:16]
     out_wav = Path(cache_dir) / f"cust_{midi_note}_{sample_rate}_{h}.wav"
     if out_wav.exists():
@@ -931,6 +942,7 @@ def render_custom_sample_note(
         trim_silence=trim_silence,
         hard_dur_sec=duration_sec,
         fade_out_from_sec=fade_out_from_sec,
+        fade_in_sec=fade_in_sec,
         quantize_gba_8bit=quantize_8bit,
     )
     out_wav.parent.mkdir(parents=True, exist_ok=True)

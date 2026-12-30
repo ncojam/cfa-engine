@@ -1013,6 +1013,7 @@ def export_track(project_dir: Path, sf2_path: str, payload: dict) -> dict:
                         trim_silence=not is_pad,
                         bend_segs=req.get("bendSegs"),
                         fade_out_from_sec=req.get("fadeOutFromSec"),
+                        fade_in_sec=req.get("fadeInSec"),
                     )
                     shutil.copy2(tmp_wav, wav_path)
             elif kind == "pad":
@@ -1094,6 +1095,7 @@ def export_track(project_dir: Path, sf2_path: str, payload: dict) -> dict:
                     trim_silence=not is_pad,
                     bend_segs=req.get("bendSegs"),
                     fade_out_from_sec=req.get("fadeOutFromSec"),
+                    fade_in_sec=req.get("fadeInSec"),
                 )
                 shutil.copy2(tmp_wav, wav_path)
 

@@ -21,6 +21,10 @@ const TAB_DEFS = {
     open() { openTilepack(); },
     close() { $('#tilepack').hidden = true; },
   },
+  zones: {
+    open() { openZones(); },
+    close() { closeZones(); },
+  },
   ...DATA_TABS,   // groups, people, npc, missions, light — datatab.js
 };
 
